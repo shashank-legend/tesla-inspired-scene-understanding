@@ -1,0 +1,106 @@
+{
+  "distance": [
+    {
+      "range_m": 8,
+      "ground": 1.0226526388859627,
+      "size": 1.3426607144198865,
+      "fused": 0.8689114595502889
+    },
+    {
+      "range_m": 15,
+      "ground": 1.955358183401316,
+      "size": 2.5611359056755556,
+      "fused": 1.6622623863367485
+    },
+    {
+      "range_m": 25,
+      "ground": 3.210536406796235,
+      "size": 4.063891239466659,
+      "fused": 2.5177787098633924
+    },
+    {
+      "range_m": 40,
+      "ground": 5.148003560251373,
+      "size": 6.67240843605256,
+      "fused": 4.242730091014136
+    },
+    {
+      "range_m": 60,
+      "ground": 8.65911747863473,
+      "size": 10.576790733815901,
+      "fused": 7.011708118462937
+    }
+  ],
+  "horizon_bias": [
+    {
+      "horizon_error_px": 0,
+      "mean_err_pct": 2.2468938411177275
+    },
+    {
+      "horizon_error_px": 5,
+      "mean_err_pct": 3.630078369285126
+    },
+    {
+      "horizon_error_px": 10,
+      "mean_err_pct": 5.334879137110353
+    },
+    {
+      "horizon_error_px": 20,
+      "mean_err_pct": 10.533286021624756
+    }
+  ],
+  "kalman": {
+    "ungated": {
+      "vel_err_mps": 1.0980924366389107,
+      "pos_err_m": 1.0290522934043733,
+      "ttc_err_s": 0.6126406459657655
+    },
+    "gated": {
+      "vel_err_mps": 0.5658211565201048,
+      "pos_err_m": 0.29641567368325117,
+      "ttc_err_s": 0.22019285122401003
+    }
+  },
+  "alert_lead": [
+    {
+      "speed_mps": 5,
+      "kmh": 18,
+      "caution_dist_m": 18.2,
+      "danger_dist_m": 9.0,
+      "danger_ttc_s": 1.8,
+      "brake_needed_at_danger": 1.79
+    },
+    {
+      "speed_mps": 8,
+      "kmh": 29,
+      "caution_dist_m": 28.0,
+      "danger_dist_m": 12.0,
+      "danger_ttc_s": 1.5,
+      "brake_needed_at_danger": 3.2
+    },
+    {
+      "speed_mps": 12,
+      "kmh": 43,
+      "caution_dist_m": 41.6,
+      "danger_dist_m": 17.6,
+      "danger_ttc_s": 1.47,
+      "brake_needed_at_danger": 4.62
+    },
+    {
+      "speed_mps": 16,
+      "kmh": 58,
+      "caution_dist_m": 55.2,
+      "danger_dist_m": 23.2,
+      "danger_ttc_s": 1.45,
+      "brake_needed_at_danger": 6.04
+    },
+    {
+      "speed_mps": 20,
+      "kmh": 72,
+      "caution_dist_m": 69.0,
+      "danger_dist_m": 35.0,
+      "danger_ttc_s": 1.75,
+      "brake_needed_at_danger": 6.06
+    }
+  ]
+}

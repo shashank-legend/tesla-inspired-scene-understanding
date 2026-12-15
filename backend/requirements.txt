@@ -1,0 +1,8 @@
+# Install CPU PyTorch first (smaller download, no NVIDIA GPU needed):
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+ultralytics>=8.3
+lap
+fastapi
+uvicorn[standard]
+numpy
+opencv-python

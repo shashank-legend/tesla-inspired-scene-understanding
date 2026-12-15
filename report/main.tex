@@ -1,0 +1,268 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,array,tabularx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,calc}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.16}
+\usepackage{listings}
+\usepackage[hidelinks]{hyperref}
+\usepackage{caption}
+\usepackage{setspace}
+\setstretch{1.08}
+
+\definecolor{accent}{HTML}{1F4E79}
+\definecolor{warn}{HTML}{C0392B}
+\definecolor{ok}{HTML}{2E8B57}
+\lstset{basicstyle=\ttfamily\small,breaklines=true,frame=single,backgroundcolor=\color{black!3},
+        columns=fullflexible,keepspaces=true}
+
+\title{\textbf{Tesla-Inspired 3D Scene Understanding\\with a Predictive Risk Field}\\[4pt]
+\large Monocular perception, explainable collision reasoning and a live 3D digital twin\\
+from a single dashcam video, adapted to Indian roads}
+\author{K~Shashank~Reddy\\[2pt]\small Intelligent Scene Understanding \& Visual Simulation}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We present a driving-scene understanding system that turns \emph{one ordinary dashcam video}
+into a live three-dimensional digital twin of the road, with no lidar, no radar and no GPU.
+Road users are detected (YOLO11), tracked (ByteTrack), placed in metric 3D coordinates by fusing a
+ground-plane cue with an object-size prior, and filtered with an outlier-gated Kalman filter that yields
+velocity. A reasoning layer predicts three seconds of motion, computes time-to-collision (TTC) and a physics-based
+\emph{braking demand}, and fuses them into an explainable risk score that is rendered in a browser as an anisotropic
+Gaussian \emph{risk field} evaluated per pixel in a GLSL shader. The camera calibrates itself from the lane vanishing
+point, and ego-motion is recovered from the road surface alone. An ``India layer'' handles stray cattle,
+auto-rickshaws (verified zero-shot with CLIP), multi-rider two-wheelers and unmarked roads without retraining.
+An offline benchmark against synthetic ground truth shows that the fused distance estimate is \textbf{18\,\%}
+more accurate than the better single cue, that Kalman outlier gating halves the velocity error
+(1.10\,$\to$\,0.57\,m/s) and cuts TTC error by 64\,\%, and that a 20~px horizon error inflates distance error
+more than fourfold, which motivates the lane-based self-calibration. The system and its 28 automated tests are open source.
+\end{abstract}
+
+\section{Introduction}
+Driver-assistance systems such as Tesla Autopilot visualise the world around the car as a clean 3D scene, but they rely on
+multiple calibrated cameras, large neural networks and dedicated hardware. Most student reproductions stop at 2D bounding
+boxes drawn on video. This project asks a harder question: \emph{how much of that experience can be reconstructed from a single
+uncalibrated dashcam clip on a laptop CPU, and can the system explain why it raises a warning?}
+
+\paragraph{Contributions.}
+\begin{enumerate}
+  \item A monocular metric-localisation pipeline that fuses ground-plane and size-prior distance cues and weights them by
+        expected reliability (Section~\ref{sec:geometry}).
+  \item A Kalman tracker with Mahalanobis outlier gating, producing velocities that feed trajectory prediction (Section~\ref{sec:kalman}).
+  \item An explainable risk model combining TTC, proximity, path intrusion and a braking-demand term, made weather-aware
+        (Section~\ref{sec:risk}).
+  \item Self-calibration of the horizon from the lane vanishing point and ego-speed estimation by ground-plane photometric
+        odometry (Section~\ref{sec:selfcal}).
+  \item A predictive \emph{risk field} shader and projective texture mapping that projects the live video onto the 3D road
+        (Section~\ref{sec:viz}).
+  \item An India-specific layer: cattle, auto-rickshaws, rider fusion, virtual lanes and a Road Chaos Index (Section~\ref{sec:india}).
+  \item A reproducible benchmark, unit tests and continuous integration (Section~\ref{sec:eval}).
+\end{enumerate}
+
+\section{Related Work}
+\textbf{Detection and tracking.} One-stage detectors in the YOLO family~\cite{ultralytics} give real-time boxes; ByteTrack~\cite{bytetrack}
+associates low-confidence boxes with existing tracks, which we exploit to keep auto-rickshaws alive while CLIP verifies them.
+\textbf{Monocular 3D.} Learned monocular depth (e.g.\ Depth Anything~V2~\cite{depthanything}) is accurate but heavy; classical
+single-view geometry~\cite{hartley} offers a transparent alternative that we adopt and make self-calibrating.
+\textbf{Filtering.} The Kalman filter~\cite{kalman} remains the standard for constant-velocity tracking; gating by Mahalanobis distance is a
+textbook defence against outliers~\cite{barshalom}.
+\textbf{Zero-shot recognition.} CLIP~\cite{clip} lets us recognise classes absent from COCO (auto-rickshaws) without labelled data.
+\textbf{Indian roads.} The IDD dataset~\cite{idd} documents the unstructured nature of Indian traffic; fine-tuning on it is our main future-work item.
+
+\section{System Overview}
+Figure~\ref{fig:pipeline} shows the data flow. The Python backend runs the vision and reasoning stages and streams a JSON ``scene'' per frame
+over a WebSocket; the browser frontend (Three.js) only renders. The JSON contract is the single interface between the two halves, which allowed the
+perception, reasoning and graphics work to proceed independently.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[node distance=5mm, every node/.style={font=\scriptsize},
+  box/.style={draw=accent,fill=accent!8,rounded corners=2pt,minimum height=9mm,minimum width=17mm,align=center},
+  arr/.style={-{Stealth[length=2mm]},thick,accent}]
+  \node[box] (a) {Dashcam\\frame};
+  \node[box,right=of a] (b) {YOLO11\\+ ByteTrack};
+  \node[box,right=of b] (c) {Monocular\\3D (m)};
+  \node[box,right=of c] (d) {Kalman\\filter};
+  \node[box,below=7mm of d] (e) {Risk\\reasoning};
+  \node[box,left=of e] (f) {WebSocket\\JSON};
+  \node[box,left=of f] (g) {Three.js\\3D twin};
+  \node[box,left=of g,fill=warn!10,draw=warn] (h) {Risk-field\\shader};
+  \foreach \s/\t in {a/b,b/c,c/d,d/e,e/f,f/g,g/h} \draw[arr] (\s)--(\t);
+  \node[box,above=7mm of c,fill=ok!10,draw=ok] (l) {Lanes +\\self-calibration};
+  \node[box,above=7mm of d,fill=ok!10,draw=ok] (m) {Ego-motion\\(odometry)};
+  \draw[arr,ok] (l)--(c); \draw[arr,ok] (m)--(e);
+  \node[box,above=7mm of b,fill=orange!12,draw=orange!70!black] (n) {India layer\\CLIP, riders};
+  \draw[arr,orange!70!black] (n)--(b);
+\end{tikzpicture}
+\caption{System pipeline. Green: self-calibration and ego-motion; orange: India-specific perception.}
+\label{fig:pipeline}
+\end{figure}
+
+\section{Methodology}
+\subsection{Monocular metric localisation}\label{sec:geometry}
+World frame: $x$ metres to the right, $z$ metres ahead, ego car at the origin. A pinhole camera at height $h$ with focal length
+$f=\frac{W/2}{\tan(\mathrm{HFOV}/2)}$ sees a road point $\Delta y$ pixels below the horizon at distance
+\begin{equation}
+Z_{g}=\frac{f\,h}{\Delta y}. \label{eq:ground}
+\end{equation}
+A second cue uses the object's known real height $H_c$ (class prior) and its pixel height $b_h$:
+\begin{equation}
+Z_{s}=\frac{f\,H_c}{b_h}. \label{eq:size}
+\end{equation}
+The ground cue is precise nearby but diverges near the horizon; the size cue is noisier but stable far away. We fuse them as a weighted mean
+$Z=\sum_i w_iZ_i/\sum_i w_i$, with $w_g$ growing with $\Delta y$ and reduced when the box is cut by the image edge, and a width cue down-weighted
+for side-on vehicles. The disagreement of the cues defines a confidence $c=1/(1+\mathrm{spread}/Z)$. Lateral offset is $X=(u-c_x)Z/f$.
+
+\subsection{Gated Kalman tracking}\label{sec:kalman}
+Each track keeps a constant-velocity state $\mathbf s=[x,z,v_x,v_z]^\top$. Monocular depth error grows roughly with $Z^2$, so the measurement noise
+is $R_z=(0.05\,Z)^2/c+0.25$ and $R_x=(0.02\,Z)^2+0.05$. To resist merged or mis-sized boxes we compute the Mahalanobis distance
+$d^2=\mathbf y^\top S^{-1}\mathbf y$ of the innovation and, if $d^2>9.21$ (the 99\,\% chi-square gate for two degrees of freedom), inflate
+$R$ by $(d^2/9.21)^2$ so the outlier only nudges the state. If three consecutive measurements are gated the object has genuinely moved, and the filter re-acquires.
+
+\subsection{Explainable risk model}\label{sec:risk}
+For each object the system predicts a 3\,s path (0.25\,s steps), tests whether it enters the ego corridor $|x|<1.8$\,m, and computes
+\begin{align}
+\mathrm{TTC} &= z / v_c, \qquad v_c=-v_z>0.3\ \text{m/s},\\
+a_{\mathrm{req}} &= \frac{v_c^{2}}{2\,(z-g)}, \qquad g=2\ \text{m}. \label{eq:brake}
+\end{align}
+$a_{\mathrm{req}}$ is the constant deceleration needed to stop $g$ metres short of the object. TTC alone ignores the car's braking ability; the braking demand
+makes the alert physically meaningful. Alert levels are \emph{caution} at $a_{\mathrm{req}}>3$\,m/s$^2$ (comfortable braking) and \emph{danger} at $a_{\mathrm{req}}>6$\,m/s$^2$ (emergency braking), in addition to the TTC and proximity rules.
+The continuous risk is
+\begin{equation}
+r=\min\!\Big(1,\ k_{\mathrm{cls}}\big[0.30\,T_{\mathrm{ttc}}+0.15\,T_{\mathrm{brake}}+0.35\,T_{\mathrm{near}}P+0.20\,T_{\mathrm{near}}P\big]\Big),
+\end{equation}
+where $T_{\mathrm{ttc}}$ and $T_{\mathrm{brake}}=a_{\mathrm{req}}/a_{\max}$ are clipped to $[0,1]$, $T_{\mathrm{near}}=e^{-\max(d-2,0)/10}$, $P\in\{1,0.6,0.15\}$ encodes in-path / cutting-in / elsewhere,
+and $k_{\mathrm{cls}}$ is $1.25$ for vulnerable road users and $1.45$ for unpredictable animals. Every alert carries a sentence such as
+\emph{``14.0\,m ahead $\cdot$ closing 3.2\,m/s $\cdot$ TTC 4.4\,s $\cdot$ needs 0.7\,m/s$^2$ braking''}.
+
+\paragraph{Weather awareness.} A factor $k\in\{1,1.3,1.5,1.7\}$ (day, night, rain, fog) multiplies the TTC and distance thresholds and \emph{divides} the deceleration limits, because lower friction and visibility
+demand earlier reaction.
+
+\subsection{Self-calibration and ego-motion}\label{sec:selfcal}
+\textbf{Horizon from lanes.} White and yellow paint is isolated in HLS space, edges are found by Canny, and a probabilistic Hough transform yields line segments that are fitted per side with length weights. Parallel lane lines meet at the vanishing point,
+whose image row is the horizon; this is smoothed and clamped to $\pm12\,\%$ of the preset. The same pinhole model back-projects the lanes to metres, and the estimated lane width (3.4--4.0\,m on highway clips against 3.7\,m real) validates the geometry.
+\textbf{Ego speed.} For each candidate travelled distance $d$, the previous road image is warped with the ground-plane model $\Delta y'=\Delta y/(1-d\,\Delta y/(fh))$ and compared with the current one; the best $d/\Delta t$ is our speed. Only 2D-textured pixels vote (structure-tensor weight) to avoid the aperture problem on lane lines, detected road users are masked,
+and phase correlation near the horizon gives yaw rate. The 3D world therefore stands still when the car is stopped.
+
+\subsection{Visual simulation}\label{sec:viz}
+Positions are smoothed with frame-rate-independent exponential filters so the browser renders at 60\,fps although vision runs at about 8--12\,fps. The risk field is a fragment shader summing, per object, an anisotropic Gaussian centred ahead along its velocity and stretched by speed,
+mapped through an amber-to-red ramp with animated iso-contours. \emph{Projective texture mapping} samples the live frame at $u=c_x+fX/Z$, $v=v_h+fh/Z$ for every road point, so the top camera shows a real-time bird's-eye view (inverse perspective mapping).
+
+\subsection{India layer}\label{sec:india}
+Indian roads violate the assumptions of lane-disciplined driver assistance. Without retraining, we add: cattle merging of COCO animal confusions with elevated risk; \emph{rider fusion} (one scooter plus $N$ people $\to$ one two-wheeler with $N$ riders and a triple-riding log);
+\emph{auto-rickshaw} recognition by CLIP zero-shot verification of weak vehicle boxes (about 70\,ms per crop, run twice per track in a background thread); rejection of walls and shop fronts detected as ``truck''; a max-clearance \emph{virtual lane} with a narrow-gap warning below 2.4\,m;
+a two-wheeler squeeze alert; and a \emph{Road Chaos Index} (0--100) combining density, class entropy, lateral weaving and vulnerable share.
+
+\section{Implementation}
+The backend is Python (FastAPI, Ultralytics, OpenCV, NumPy); the frontend is Three.js with custom GLSL. The pipeline is organised in modules whose only coupling is the scene protocol, and every tunable constant lives in \texttt{config.py}. Time stamps come from the video container
+rather than the nominal frame rate (one clip claims 600\,fps but is 30\,fps), and in real-time mode up to three frames are skipped to keep playback at true speed. \textbf{Enhancements in this release:} braking-demand risk term; Mahalanobis gating in the Kalman filter; weather-scaled deceleration limits;
+Python~3.9 compatibility; \texttt{/api/health} and \texttt{/api/config} endpoints; a modern FastAPI lifespan start-up; a cross-platform \texttt{start.sh}; a \texttt{Makefile}; 28 unit tests; an offline benchmark; and a GitHub Actions workflow.
+
+\section{Evaluation}\label{sec:eval}
+All experiments use \texttt{backend/evaluate.py}: a virtual pinhole camera (70$^\circ$ HFOV, 1.35\,m height, $1280{\times}720$) projects objects at known positions, adds Gaussian pixel noise ($\sigma=2$\,px) to the box edges, and the \emph{unmodified production code}
+recovers them. This isolates the geometry and filtering from detector errors; detector accuracy is that of the pretrained YOLO11n model and is not re-measured here.
+
+\subsection{Distance estimation}
+\begin{table}[ht]\centering
+\caption{Mean absolute distance error (\%) over 400 trials per range.}\label{tab:dist}
+\begin{tabular}{rrrr}\toprule
+Range (m) & Ground cue & Size cue & \textbf{Fused}\\\midrule
+8 & 1.02 & 1.34 & \textbf{0.87}\\
+15 & 1.96 & 2.56 & \textbf{1.66}\\
+25 & 3.21 & 4.06 & \textbf{2.52}\\
+40 & 5.15 & 6.67 & \textbf{4.24}\\
+60 & 8.66 & 10.58 & \textbf{7.01}\\
+\bottomrule\end{tabular}
+\end{table}
+
+\begin{figure}[ht]\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.78\linewidth,height=6.2cm,xlabel={True range (m)},ylabel={Mean error (\%)},grid=major,legend pos=north west,
+  legend style={font=\small},xtick={8,15,25,40,60}]
+\addplot[color=orange,mark=square*] coordinates {(8,1.34) (15,2.56) (25,4.06) (40,6.67) (60,10.58)};
+\addplot[color=accent,mark=*] coordinates {(8,1.02) (15,1.96) (25,3.21) (40,5.15) (60,8.66)};
+\addplot[color=ok,very thick,mark=triangle*] coordinates {(8,0.87) (15,1.66) (25,2.52) (40,4.24) (60,7.01)};
+\legend{Size prior,Ground plane,Fused}
+\end{axis}
+\end{tikzpicture}
+\caption{Fusing the two cues beats either alone at every range; error grows with distance as expected from the $Z^2$ depth sensitivity.}
+\end{figure}
+Fusion reduces error by 15--22\,\% relative to the better single cue. At 60\,m the error is still about 7\,\%, which is why far-field TTC is trusted less.
+
+\subsection{Sensitivity to the horizon and value of self-calibration}
+\begin{table}[ht]\centering
+\caption{Distance error caused by a mis-placed horizon row (10--40\,m targets).}\label{tab:hor}
+\begin{tabular}{rr}\toprule Horizon error (px) & Mean distance error (\%)\\\midrule
+0 & 2.25\\
+5 & 3.63\\
+10 & 5.33\\
+20 & 10.53\\
+\bottomrule\end{tabular}
+\end{table}
+A 20\,px horizon error (under 3\,\% of image height) multiplies distance error by about 4.7$\times$, so a one-off preset is fragile; deriving the horizon from the lane vanishing point at runtime is justified.
+
+\subsection{Outlier-gated Kalman filter}
+We simulate an object closing at 8\,m/s from 40\,m with 6\,\% of measurements corrupted by a $1.4$--$2\times$ range error (merged boxes), averaged over 40 seeds.
+\begin{table}[ht]\centering
+\caption{Tracking error with and without Mahalanobis gating.}\label{tab:kf}
+\begin{tabular}{lrrr}\toprule
+ & Velocity err.\ (m/s) & Position err.\ (m) & TTC err.\ (s)\\\midrule
+Ungated & 1.10 & 1.03 & 0.61\\
+\textbf{Gated} & 0.57 & 0.30 & 0.22\\
+\bottomrule\end{tabular}
+\end{table}
+Gating halves velocity error and cuts TTC error by 64\,\%. TTC error matters most, since the alert level depends on it directly.
+
+\subsection{Alert timing against a stationary obstacle}
+\begin{table}[ht]\centering
+\caption{Distance at which each alert fires when approaching a stationary car (dry road).}\label{tab:lead}
+\begin{tabularx}{\linewidth}{rXXXX}\toprule
+Speed (km/h) & Caution at (m) & Danger at (m) & TTC at danger (s) & Decel.\ needed at danger (m/s$^2$)\\\midrule
+18 & 18.2 & 9.0 & 1.8 & 1.79\\
+29 & 28.0 & 12.0 & 1.5 & 3.2\\
+43 & 41.6 & 17.6 & 1.47 & 4.62\\
+58 & 55.2 & 23.2 & 1.45 & 6.04\\
+72 & 69.0 & 35.0 & 1.75 & 6.06\\
+\bottomrule\end{tabularx}
+\end{table}
+Warnings scale with speed: the system warns about 18\,m ahead at 18\,km/h but 69\,m ahead at 72\,km/h. When \emph{danger} fires, the deceleration still required stays at or just below the 6\,m/s$^2$ emergency limit at every speed, so the driver is warned while a stop is physically possible.
+
+\subsection{Software quality}
+28 pytest cases cover geometry round-trips, Kalman convergence and gating, monotonicity and boundedness of the risk score, cut-in prediction, animal and vulnerable-user handling, queue suppression, weather scaling, both simulators and the HTTP endpoints. They run on Python~3.9 and 3.11 in CI for every push.
+
+\section{Limitations}
+\begin{itemize}
+  \item Assumes a flat road and level camera; slopes and pitch bias distance. Intrinsics are approximate (guessed field of view).
+  \item Ego-speed needs visible road texture; fog, night or a vehicle filling the view degrade it.
+  \item Constant-velocity prediction does not model braking or turning intent.
+  \item Auto-rickshaws need at least a weak YOLO box (confidence $\ge0.10$); unboxed autos are missed. Rider fusion can over-merge in dense scooter swarms.
+  \item Potholes and speed breakers need a trained model; classical lane detection needs painted lanes.
+  \item The benchmark is synthetic; it validates the mathematics but not end-to-end accuracy on real footage, for which no metric ground truth was available.
+\end{itemize}
+
+\section{Future Work}
+Learned depth (Depth Anything~V2) fused with the geometric cues; learned lane detection; fine-tuning the detector on IDD; evaluation on KITTI~\cite{kitti} against LiDAR depth and GPS/IMU speed; a constant-turn-rate or interacting-multiple-model filter for manoeuvres; and an audio warning and record-and-replay black box.
+
+\section{Conclusion}
+A single dashcam stream is enough to reconstruct a metric, explainable and visually rich 3D scene on a CPU. Self-calibration removes manual camera tuning, gating and a braking-demand term make the risk estimate more robust and more physically grounded, and the India layer shows how geometry plus zero-shot recognition adapts a COCO detector to unstructured traffic without retraining.
+
+\begin{thebibliography}{99}
+\bibitem{ultralytics} G.~Jocher, A.~Chaurasia, J.~Qiu. \emph{Ultralytics YOLO}. \url{https://github.com/ultralytics/ultralytics}, 2023.
+\bibitem{bytetrack} Y.~Zhang et al. ByteTrack: Multi-object tracking by associating every detection box. \emph{ECCV}, 2022.
+\bibitem{clip} A.~Radford et al. Learning transferable visual models from natural language supervision. \emph{ICML}, 2021.
+\bibitem{kalman} R.~E.~Kalman. A new approach to linear filtering and prediction problems. \emph{J.\ Basic Engineering}, 82(1):35--45, 1960.
+\bibitem{barshalom} Y.~Bar-Shalom, X.~R.~Li, T.~Kirubarajan. \emph{Estimation with Applications to Tracking and Navigation}. Wiley, 2001.
+\bibitem{hartley} R.~Hartley, A.~Zisserman. \emph{Multiple View Geometry in Computer Vision}, 2nd ed. Cambridge University Press, 2004.
+\bibitem{depthanything} L.~Yang et al. Depth Anything V2. \emph{NeurIPS}, 2024.
+\bibitem{idd} G.~Varma et al. IDD: A dataset for exploring problems of autonomous navigation in unconstrained environments. \emph{WACV}, 2019.
+\bibitem{kitti} A.~Geiger, P.~Lenz, R.~Urtasun. Are we ready for autonomous driving? The KITTI vision benchmark suite. \emph{CVPR}, 2012.
+\end{thebibliography}
+\end{document}

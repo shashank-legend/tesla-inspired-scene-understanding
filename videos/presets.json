@@ -1,0 +1,13 @@
+{
+  "_comment": "Per-video camera presets. Any key missing falls back to backend/app/config.py. horizon_ratio is only a starting guess: lane vanishing-point self-calibration refines it live when the road has painted lanes.",
+  "udacity_project_video.mp4":     {"hfov_deg": 58, "height_m": 1.25, "horizon_ratio": 0.60, "bottom_crop": 0.90},
+  "udacity_challenge_video.mp4":   {"hfov_deg": 58, "height_m": 1.25, "horizon_ratio": 0.62, "bottom_crop": 0.90},
+  "city_urban_dashcam.webm":       {"hfov_deg": 90, "height_m": 1.30, "horizon_ratio": 0.60, "bottom_crop": 0.74},
+  "oldenburg_bridge_dashcam.webm": {"hfov_deg": 85, "height_m": 1.30, "horizon_ratio": 0.60, "bottom_crop": 0.88},
+
+  "india_bengal_bazaar.webm":          {"hfov_deg": 65, "height_m": 1.60, "horizon_ratio": 0.50, "bottom_crop": 0.98},
+  "india_bengal_highway.webm":         {"hfov_deg": 65, "height_m": 1.60, "horizon_ratio": 0.50, "bottom_crop": 0.98},
+  "india_delhi_stray_cattle.webm":     {"hfov_deg": 68, "height_m": 1.20, "horizon_ratio": 0.52, "bottom_crop": 0.95},
+  "india_kalimpong_ghat_fog.webm":     {"hfov_deg": 68, "height_m": 1.20, "horizon_ratio": 0.62, "bottom_crop": 0.98},
+  "india_hyderabad_two_wheelers.webm": {"hfov_deg": 70, "height_m": 1.30, "horizon_ratio": 0.50, "bottom_crop": 0.98}
+}

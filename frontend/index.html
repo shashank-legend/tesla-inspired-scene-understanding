@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Vision Dashboard</title>
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="dot"></span> Vision Dashboard <small>monocular scene understanding</small></div>
+    <div class="controls">
+      <select id="source" title="Input source"></select>
+      <button id="play" title="Play / pause (space)">Pause</button>
+      <div class="seg" id="views">
+        <button data-view="chase" class="on" title="1">Chase</button>
+        <button data-view="top" title="2">Top</button>
+        <button data-view="orbit" title="3">Orbit</button>
+      </div>
+      <select id="weather" title="Environment simulation (also changes risk thresholds)">
+        <option value="day">☀ Day</option>
+        <option value="night">☾ Night</option>
+        <option value="rain">☂ Rain</option>
+        <option value="fog">≋ Fog</option>
+      </select>
+      <label class="toggle" title="Predictive risk heat-map on the road (R)"><input type="checkbox" id="showField" /> Risk field</label>
+      <label class="toggle" title="Predicted trajectories of other road users"><input type="checkbox" id="showPaths" /> Paths</label>
+      <label class="toggle" title="Class labels above every object (L)"><input type="checkbox" id="showLabels" /> Labels</label>
+      <label class="toggle" title="Project the camera image onto the 3D road (P)"><input type="checkbox" id="showProj" /> Road projection</label>
+    </div>
+    <div class="stats"><span id="status">Connecting…</span><span id="fps"></span></div>
+  </header>
+
+  <main>
+    <section id="viewport">
+      <div id="speedo" class="speedo" title="Ego speed measured from the video (visual odometry)">
+        <div class="speed-row"><span id="speedVal">0</span><span class="unit">km/h</span></div>
+        <div id="egoState" class="ego-state">STOPPED</div>
+      </div>
+      <div id="threat" class="threat safe"><span id="threatText">ALL CLEAR</span></div>
+      <div id="ldw" class="ldw" hidden></div>
+      <div id="legend">
+        <span><i class="sw safe"></i>safe</span><span><i class="sw caution"></i>caution</span><span><i class="sw danger"></i>danger</span>
+      </div>
+    </section>
+
+    <aside id="side">
+      <div class="card cam">
+        <div class="card-h">Camera · detections</div>
+        <div class="cam-wrap">
+          <img id="frame" alt="Dashcam frame with detections" hidden />
+          <div id="noframe">Waiting for camera feed…</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-h">Alerts <small>click to inspect</small></div>
+        <ul id="alerts"><li class="empty">No hazards detected</li></ul>
+      </div>
+
+      <div class="card" id="chaosCard" hidden>
+        <div class="card-h">Road Chaos Index <small>India: unstructured traffic</small></div>
+        <div class="chaos-top"><span id="chaosScore">0</span><span id="chaosLabel">calm</span></div>
+        <div id="chaosBars" class="chaos-bars"></div>
+        <div id="chaosMix" class="chaos-mix"></div>
+        <p id="vlaneInfo" class="calib"></p>
+      </div>
+
+      <div class="card" id="violCard" hidden>
+        <div class="card-h">Traffic violations <small id="violCount"></small></div>
+        <ul id="violList"></ul>
+      </div>
+
+      <div class="card" id="inspect" hidden>
+        <div class="card-h">Object <span id="insTitle"></span></div>
+        <div class="grid" id="insGrid"></div>
+        <div class="bar"><div id="insBar"></div></div>
+        <p id="insReason"></p>
+      </div>
+
+      <div class="card">
+        <div class="card-h">Risk timeline <small>last 20 s</small></div>
+        <canvas id="timeline" height="70"></canvas>
+      </div>
+
+      <div class="card">
+        <div class="card-h">Pipeline <small id="pipeTotal"></small></div>
+        <div id="pipeBar" class="pipe-bar"></div>
+        <div id="pipeLegend" class="pipe-legend"></div>
+        <p id="calib" class="calib"></p>
+      </div>
+    </aside>
+  </main>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

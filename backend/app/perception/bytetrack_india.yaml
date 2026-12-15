@@ -1,0 +1,11 @@
+# ByteTrack tuned for Indian traffic (see config.py DetectorConfig).
+# Differences from the Ultralytics default: new tracks may start from weaker boxes (0.15),
+# because auto-rickshaws are often only "truck 0.2" for YOLO. Such tracks stay hidden until
+# confirmed (confidence >= 0.30 once) or verified by CLIP (perception/india.py).
+tracker_type: bytetrack
+track_high_thresh: 0.25
+track_low_thresh: 0.1
+new_track_thresh: 0.15
+track_buffer: 30
+match_thresh: 0.8
+fuse_score: True
