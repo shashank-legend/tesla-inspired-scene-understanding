@@ -22,6 +22,7 @@ from .config import CONFIG, WEATHER_FACTORS
 from .perception.egomotion import EgoMotion
 from .perception.geometry import MonoGeometry
 from .perception.kalman import KalmanTrack
+from .perception.stereo import StereoMatcher, split_side_by_side
 from .perception.india import IndiaPerception
 from .perception.lanes import LaneDetector
 from .perception.orientation import HeadingEstimator
@@ -128,7 +129,13 @@ class VideoSource:
         w = int(self.cap.get(cv2.CAP_PROP_FRAME_WIDTH))
         h = int(self.cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
         self.cam = load_preset(self.path)
+        self.stereo = None
+        if self.cam.stereo_baseline_m > 0:          # side-by-side pair: each eye is half the frame
+            w //= 2
         self.geom = MonoGeometry(self.cam, w, h)
+        if self.cam.stereo_baseline_m > 0:
+            self.stereo = StereoMatcher(self.geom.f, self.cam.stereo_baseline_m, self.cam.stereo_scale)
+        self.disp = None
         self.preset_horizon = self.geom.horizon_y
         self.lanes = LaneDetector(w, h, self.cam.bottom_crop)
         self.india = IndiaPerception(w, h, get_classifier(), CONFIG.detector.confirm_conf)
@@ -199,6 +206,10 @@ class VideoSource:
             frame, t_video = self._read()
             if frame is None:
                 raise RuntimeError("Video has no readable frames")
+        right = None
+        if self.stereo is not None:
+            frame, right = split_side_by_side(frame)
+            frame = np.ascontiguousarray(frame)
         dt = 0.0 if self._t_prev is None else t_video - self._t_prev
         self._t_prev = self._t_last = t_video
         timing = {"decode": (time.perf_counter() - t0) * 1000}
@@ -230,6 +241,12 @@ class VideoSource:
         dets = self.india.process(frame, raw, self.frame_idx)
         timing["india"] = (time.perf_counter() - t) * 1000
 
+        # --- binocular disparity (only when the source is a stereo pair)
+        t = time.perf_counter()
+        self.disp = self.stereo.disparity(frame, right) if self.stereo is not None else None
+        if self.stereo is not None:
+            timing["stereo"] = (time.perf_counter() - t) * 1000
+
         # --- 3D localisation + Kalman + heading + risk
         t = time.perf_counter()
         risk_cfg = scaled(CONFIG.risk, WEATHER_FACTORS.get(self.weather, 1.0))
@@ -238,7 +255,8 @@ class VideoSource:
             x1, y1, x2, y2 = d.bbox
             if y2 > self.geom.h * self.cam.bottom_crop + 5 and (y2 - y1) < 0.1 * self.geom.h:
                 continue   # tiny box on the bonnet / overlay text = false positive
-            x, z, conf = self.geom.locate(d.cls_name, d.bbox)
+            sd = self.stereo.box_depth(self.disp, d.bbox) if self.disp is not None else None
+            x, z, conf = self.geom.locate(d.cls_name, d.bbox, sd)
             trk = self.tracks.get(d.track_id)
             if trk is None:
                 trk = self.tracks[d.track_id] = KalmanTrack(x, z, t_video)

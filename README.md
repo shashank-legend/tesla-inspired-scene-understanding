@@ -76,7 +76,7 @@ You see a live bird's-eye view where the real painted lanes line up with the det
 ## Testing and benchmark
 
 ```bash
-make test     # 28 unit tests: geometry, Kalman, risk model, simulator, server (no GPU/video)
+make test     # 35 unit tests: geometry, Kalman, risk model, simulator, server (no GPU/video)
 make bench    # offline accuracy benchmark -> docs/benchmark.json
 ```
 
@@ -94,13 +94,35 @@ independently of the YOLO detector. Headline results (see `docs/benchmark.json`)
 CI (`.github/workflows/ci.yml`) runs the tests on Python 3.9 and 3.11 for every push.
 `GET /api/health` and `GET /api/config` expose liveness and the live tunable numbers.
 
+## Binocular (stereo) mode
+
+The monocular pipeline can also run on a **rectified side-by-side stereo pair** (left | right), which adds a
+direct depth measurement `Z = f·B/d` (`perception/stereo.py`, OpenCV SGBM, CPU). Stereo and the monocular
+cues are fused by inverse-variance weighting (stereo error grows as `Z²/(f·B)`, so it dominates up close
+and with a long baseline).
+
+```bash
+# 1. get a KITTI raw drive (registration needed: cvlibs.net/datasets/kitti), convert it to a side-by-side video
+python backend/kitti_to_sbs.py <drive_dir> videos/kitti_0001_sbs.mp4
+# 2. paste the printed line into videos/presets.json ("stereo_baseline_m": 0.54), restart, pick the video
+# 3. real-data accuracy on KITTI Stereo 2015 against lidar ground truth
+python backend/evaluate_stereo.py --kitti <KITTI_stereo_2015>/training
+# synthetic benchmark (no data needed)
+python backend/evaluate_stereo.py
+```
+
+Synthetic result (car, 40 m / 60 m range, mean abs. error): baseline 0.54 m monocular 5.9 % / 7.0 % vs stereo
+**2.1 % / 1.8 %**; baseline 0.12 m (ZED-like) stereo is *worse* than monocular at that range (18.6 % / 8.7 %) at every range tested,
+showing why baseline matters. Other stereo sources: ZED 2 / OAK-D (side-by-side recording).
+
 ## Project structure
 
 ```
 backend/app/
   config.py               all tunable numbers (camera, thresholds)
   perception/detector.py  [Perception] YOLO11n + ByteTrack
-  perception/geometry.py  [Perception] pixels -> metres (monocular distance)
+  perception/geometry.py  [Perception] pixels -> metres (monocular distance, optional stereo fusion)
+  perception/stereo.py    [Perception] binocular disparity -> depth (SGBM), side-by-side input
   perception/kalman.py    [Perception] smoothing + velocity estimation
   perception/lanes.py     [Perception] lanes, vanishing-point self-calibration, departure
   perception/india.py     [Perception] rider fusion, auto-rickshaws, passengers, cattle, ego-occluders

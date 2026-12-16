@@ -43,7 +43,7 @@ auto-rickshaws (verified zero-shot with CLIP), multi-rider two-wheelers and unma
 An offline benchmark against synthetic ground truth shows that the fused distance estimate is \textbf{18\,\%}
 more accurate than the better single cue, that Kalman outlier gating halves the velocity error
 (1.10\,$\to$\,0.57\,m/s) and cuts TTC error by 64\,\%, and that a 20~px horizon error inflates distance error
-more than fourfold, which motivates the lane-based self-calibration. The system and its 28 automated tests are open source.
+more than fourfold, which motivates the lane-based self-calibration. The system and its 35 automated tests are open source.
 \end{abstract}
 
 \section{Introduction}
@@ -64,6 +64,7 @@ uncalibrated dashcam clip on a laptop CPU, and can the system explain why it rai
   \item A predictive \emph{risk field} shader and projective texture mapping that projects the live video onto the 3D road
         (Section~\ref{sec:viz}).
   \item An India-specific layer: cattle, auto-rickshaws, rider fusion, virtual lanes and a Road Chaos Index (Section~\ref{sec:india}).
+  \item An optional binocular mode (stereo depth fused with the monocular cues), with a KITTI evaluation tool (Section~\ref{sec:stereo}).
   \item A reproducible benchmark, unit tests and continuous integration (Section~\ref{sec:eval}).
 \end{enumerate}
 
@@ -164,7 +165,7 @@ a two-wheeler squeeze alert; and a \emph{Road Chaos Index} (0--100) combining de
 \section{Implementation}
 The backend is Python (FastAPI, Ultralytics, OpenCV, NumPy); the frontend is Three.js with custom GLSL. The pipeline is organised in modules whose only coupling is the scene protocol, and every tunable constant lives in \texttt{config.py}. Time stamps come from the video container
 rather than the nominal frame rate (one clip claims 600\,fps but is 30\,fps), and in real-time mode up to three frames are skipped to keep playback at true speed. \textbf{Enhancements in this release:} braking-demand risk term; Mahalanobis gating in the Kalman filter; weather-scaled deceleration limits;
-Python~3.9 compatibility; \texttt{/api/health} and \texttt{/api/config} endpoints; a modern FastAPI lifespan start-up; a cross-platform \texttt{start.sh}; a \texttt{Makefile}; 28 unit tests; an offline benchmark; and a GitHub Actions workflow.
+Python~3.9 compatibility; stereo depth with SGBM and inverse-variance fusion; \texttt{/api/health} and \texttt{/api/config} endpoints; a modern FastAPI lifespan start-up; a cross-platform \texttt{start.sh}; a \texttt{Makefile}; 28 unit tests; an offline benchmark; and a GitHub Actions workflow.
 
 \section{Evaluation}\label{sec:eval}
 All experiments use \texttt{backend/evaluate.py}: a virtual pinhole camera (70$^\circ$ HFOV, 1.35\,m height, $1280{\times}720$) projects objects at known positions, adds Gaussian pixel noise ($\sigma=2$\,px) to the box edges, and the \emph{unmodified production code}
@@ -235,8 +236,31 @@ Speed (km/h) & Caution at (m) & Danger at (m) & TTC at danger (s) & Decel.\ need
 \end{table}
 Warnings scale with speed: the system warns about 18\,m ahead at 18\,km/h but 69\,m ahead at 72\,km/h. When \emph{danger} fires, the deceleration still required stays at or just below the 6\,m/s$^2$ emergency limit at every speed, so the driver is warned while a stop is physically possible.
 
+\subsection{Binocular extension}\label{sec:stereo}
+Monocular distance has an unavoidable scale ambiguity. A rectified stereo pair removes it: a point with disparity $d$ pixels lies at $Z=fB/d$ for baseline $B$, and its depth error grows as $\sigma_Z=Z^2\sigma_d/(fB)$.
+The pipeline therefore accepts a side-by-side stereo video. Disparity is computed by semi-global block matching (OpenCV SGBM, CPU, on a half-resolution pair), the median disparity of the lower-central part of each detected box gives an object depth, and this is fused with the
+monocular estimate by inverse-variance weighting: $Z=\frac{w_mZ_m+w_sZ_s}{w_m+w_s}$ with $w=1/\sigma^2$, where $\sigma_s$ comes from the formula above ($\sigma_d=0.45$\,px) and $\sigma_m\approx0.07Z/\sqrt{c}$.
+Any learned matcher (RAFT-Stereo, IGEV, FoundationStereo) can replace SGBM since only the disparity map is consumed. Real-data evaluation uses KITTI Stereo~2015 with lidar ground truth (\texttt{evaluate\_stereo.py --kitti}); a converter turns KITTI raw drives into the side-by-side format.
+Binocular data sets suitable for training or evaluation are KITTI, DrivingStereo, Cityscapes, Scene Flow and Virtual KITTI~2.
+
+Table~\ref{tab:stereo} reports a synthetic experiment (textured road, upright car, exact ground truth, 2\,px box noise, 6 trials per range, same production code). With a KITTI-like $0.54$\,m baseline stereo is far better than monocular beyond 25\,m; with a ZED-like $0.12$\,m baseline it is
+\emph{worse} than monocular at every range tested, because disparities of a few pixels are barely measurable. Fusion therefore helps most when the two sources are comparably precise (it beats both at 8--25\,m for the long baseline), but at 60\,m it is worse than stereo alone because the fixed monocular error model is too pessimistic about stereo there; the baseline, not the algorithm, sets the useful range.
+\begin{table}[ht]\centering
+\caption{Mean absolute depth error (\%) of a car: monocular, stereo and fused, for two baselines.}\label{tab:stereo}
+\begin{tabular}{r rrr c rrr}\toprule
+ & \multicolumn{3}{c}{$B=0.54$\,m (KITTI-like)} & & \multicolumn{3}{c}{$B=0.12$\,m (ZED-like)}\\\cmidrule{2-4}\cmidrule{6-8}
+Range (m) & Mono & Stereo & Fused & & Mono & Stereo & Fused\\\midrule
+8 & 0.83 & 0.46 & 0.42 & & 1.05 & 2.06 & 1.63\\
+15 & 1.89 & 0.85 & 0.79 & & 1.83 & 6.10 & 3.30\\
+25 & 1.98 & 1.35 & 1.22 & & 2.77 & 5.30 & 2.66\\
+40 & 5.90 & 2.07 & 2.08 & & 6.15 & 18.55 & 5.68\\
+60 & 7.02 & 1.76 & 3.17 & & 7.99 & 8.68 & 6.00\\
+\bottomrule\end{tabular}
+\end{table}
+An end-to-end check through the full pipeline with a stand-in detector placed a car at 22\,m as 22.3\,m, with about 6\,ms per frame for stereo matching.
+
 \subsection{Software quality}
-28 pytest cases cover geometry round-trips, Kalman convergence and gating, monotonicity and boundedness of the risk score, cut-in prediction, animal and vulnerable-user handling, queue suppression, weather scaling, both simulators and the HTTP endpoints. They run on Python~3.9 and 3.11 in CI for every push.
+35 pytest cases cover stereo depth and fusion, geometry round-trips, Kalman convergence and gating, monotonicity and boundedness of the risk score, cut-in prediction, animal and vulnerable-user handling, queue suppression, weather scaling, both simulators and the HTTP endpoints. They run on Python~3.9 and 3.11 in CI for every push.
 
 \section{Limitations}
 \begin{itemize}
@@ -245,11 +269,12 @@ Warnings scale with speed: the system warns about 18\,m ahead at 18\,km/h but 69
   \item Constant-velocity prediction does not model braking or turning intent.
   \item Auto-rickshaws need at least a weak YOLO box (confidence $\ge0.10$); unboxed autos are missed. Rider fusion can over-merge in dense scooter swarms.
   \item Potholes and speed breakers need a trained model; classical lane detection needs painted lanes.
+  \item The stereo benchmark is synthetic and KITTI numbers were not measured in this work (the KITTI evaluator is provided but needs the registered data set); SGBM is weak on textureless road and needs well-rectified input.
   \item The benchmark is synthetic; it validates the mathematics but not end-to-end accuracy on real footage, for which no metric ground truth was available.
 \end{itemize}
 
 \section{Future Work}
-Learned depth (Depth Anything~V2) fused with the geometric cues; learned lane detection; fine-tuning the detector on IDD; evaluation on KITTI~\cite{kitti} against LiDAR depth and GPS/IMU speed; a constant-turn-rate or interacting-multiple-model filter for manoeuvres; and an audio warning and record-and-replay black box.
+Running the KITTI evaluator and a learned stereo matcher (RAFT-Stereo, FoundationStereo); recording own stereo footage on Indian roads; learned depth (Depth Anything~V2) fused with the geometric cues; learned lane detection; fine-tuning the detector on IDD; evaluation on KITTI~\cite{kitti} against LiDAR depth and GPS/IMU speed; a constant-turn-rate or interacting-multiple-model filter for manoeuvres; and an audio warning and record-and-replay black box.
 
 \section{Conclusion}
 A single dashcam stream is enough to reconstruct a metric, explainable and visually rich 3D scene on a CPU. Self-calibration removes manual camera tuning, gating and a braking-demand term make the risk estimate more robust and more physically grounded, and the India layer shows how geometry plus zero-shot recognition adapts a COCO detector to unstructured traffic without retraining.

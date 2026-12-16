@@ -12,6 +12,9 @@ class CameraConfig:
     pitch_deg: float = 0.0          # reserved: camera tilt (not used by the simple model)
     bottom_crop: float = 0.92       # rows below this fraction are bonnet / overlay text
     auto_calibrate: bool = True     # refine the horizon from the lane vanishing point
+    # Binocular mode: the video is a side-by-side stereo pair (left | right), rectified.
+    stereo_baseline_m: float = 0.0  # > 0 switches stereo depth on (ZED 2 = 0.12, KITTI = 0.54)
+    stereo_scale: float = 0.5       # match on a downscaled pair for speed
 
 
 @dataclass
