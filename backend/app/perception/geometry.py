@@ -30,11 +30,11 @@ class MonoGeometry:
         self.cx = img_w / 2
         self.horizon_y = img_h * cam.horizon_ratio
 
-    def locate(self, cls_name: str, bbox, stereo=None) -> tuple[float, float, float]:
+    def locate(self, cls_name: str, bbox, stereo=None, learned=None) -> tuple[float, float, float]:
         """Return (x, z, confidence) in metres for a bounding box.
 
-        `stereo` (optional StereoDepth) adds a direct binocular measurement, fused with the
-        monocular estimate by inverse-variance weighting: whichever is expected to be more
+        `stereo` (binocular) and `learned` (neural metric depth) are optional extra measurements
+        (StereoDepth-like: z, sigma), fused with the geometric estimate by inverse-variance weighting: whichever is expected to be more
         precise at this range dominates (stereo up close, mono cues when disparity is tiny)."""
         x1, y1, x2, y2 = bbox
         bw, bh = max(x2 - x1, 1.0), max(y2 - y1, 1.0)
@@ -72,12 +72,14 @@ class MonoGeometry:
         spread = max(d for d, _ in estimates) - min(d for d, _ in estimates)
         conf = 1.0 / (1.0 + spread / max(z, 1.0))
 
-        if stereo is not None:
+        cues = [c for c in (stereo, learned) if c is not None]
+        if cues:
             sig_m = max(0.07 * z, 0.5) / math.sqrt(max(conf, 0.2))     # monocular 1-sigma (empirical)
-            sig_s = max(stereo.sigma, 0.1)
-            wm, ws = 1 / sig_m ** 2, 1 / sig_s ** 2
-            z = max(1.0, min((wm * z + ws * stereo.z) / (wm + ws), 120.0))
-            conf = max(conf, min(1.0, 1.0 / (1.0 + math.sqrt(1 / (wm + ws)) / z * 5)))
+            wm = 1 / sig_m ** 2
+            ws = [1 / max(c.sigma, 0.1) ** 2 for c in cues]
+            wsum = wm + sum(ws)
+            z = max(1.0, min((wm * z + sum(w * c.z for w, c in zip(ws, cues))) / wsum, 120.0))
+            conf = max(conf, min(1.0, 1.0 / (1.0 + math.sqrt(1 / wsum) / z * 5)))
 
         u = (x1 + x2) / 2
         x = (u - self.cx) * z / self.f

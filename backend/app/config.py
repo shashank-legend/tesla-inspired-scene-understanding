@@ -1,4 +1,5 @@
 """Central configuration. Every tunable number lives here so it can be explained in the report."""
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -74,10 +75,22 @@ WEATHER_FACTORS = {"day": 1.0, "night": 1.3, "rain": 1.5, "fog": 1.7}
 
 
 @dataclass
+class DepthConfig:
+    # Learned metric depth (Depth Anything V2) as an extra distance cue. OFF by default: on a laptop GPU
+    # it competes with YOLO (measured: detector 30 ms -> 160 ms) and is not yet validated on KITTI.
+    # Enable with  DEPTH=1 ./start.sh   (weights, ~100 MB, download from Hugging Face on first use);
+    # DEPTH=force also allows the (slow) CPU.
+    enabled: bool = os.environ.get("DEPTH", "0") in ("1", "force")
+    input_h: int = 518              # the model's training resolution: metric scale is wrong at other sizes
+    force_cpu: bool = os.environ.get("DEPTH") == "force"
+
+
+@dataclass
 class AppConfig:
     camera: CameraConfig = field(default_factory=CameraConfig)
     detector: DetectorConfig = field(default_factory=DetectorConfig)
     risk: RiskConfig = field(default_factory=RiskConfig)
+    depth: DepthConfig = field(default_factory=DepthConfig)
     jpeg_quality: int = 70
     stream_width: int = 960          # width of the camera frame sent to the browser
     # Play videos in REAL TIME: if the CPU is slower than the video, skip up to this many

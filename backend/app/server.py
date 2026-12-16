@@ -29,8 +29,10 @@ VIDEO_EXT = {".mp4", ".mov", ".avi", ".mkv", ".webm"}
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     """Load CLIP in the background while the page opens, so the first video starts quickly."""
-    from .pipeline import get_classifier
-    asyncio.get_running_loop().run_in_executor(None, get_classifier)
+    from .pipeline import get_classifier, get_depth
+    loop = asyncio.get_running_loop()
+    loop.run_in_executor(None, get_classifier)
+    loop.run_in_executor(None, get_depth)
     yield
 
 

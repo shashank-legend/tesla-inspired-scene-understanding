@@ -86,7 +86,7 @@ export class Hud {
     const per = s.perception;
     if (per) {
       const fixes = Object.entries(per.fixes || {}).map(([k, v]) => `${v} ${k}`).join(' · ');
-      $('pipeLegend').insertAdjacentHTML('beforeend', `<span style="flex-basis:100%">CLIP verifier: <b>${per.clip ? `on${per.clip_ms ? ` (${per.clip_ms.toFixed(0)} ms/crop, background)` : ''}` : 'off (colour cue)'}</b>${fixes ? ` · ${fixes}` : ''}${s.skipped ? ` · skipped ${s.skipped} frame${s.skipped > 1 ? 's' : ''} to stay real-time` : ''}</span>`);
+      $('pipeLegend').insertAdjacentHTML('beforeend', `<span style="flex-basis:100%">CLIP verifier: <b>${per.clip ? `on${per.clip_ms ? ` (${per.clip_ms.toFixed(0)} ms/crop, background)` : ''}` : 'off (colour cue)'}</b>${fixes ? ` · ${fixes}` : ''}${per.depth ? ` · depth: <b>${[per.depth.on ? `neural (${per.depth.ms} ms, ${per.depth.device})` : 'geometry only', per.depth.stereo ? 'stereo' : ''].filter(Boolean).join(' + ')}</b>` : ''}${s.skipped ? ` · skipped ${s.skipped} frame${s.skipped > 1 ? 's' : ''} to stay real-time` : ''}</span>`);
     }
     const c = s.camera;
     const lane = s.lanes?.width ? ` · lane width ${s.lanes.width.toFixed(2)} m · offset ${s.lanes.offset >= 0 ? '+' : ''}${s.lanes.offset.toFixed(2)} m` : '';

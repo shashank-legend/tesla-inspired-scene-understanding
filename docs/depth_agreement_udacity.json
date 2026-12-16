@@ -1,0 +1,46 @@
+{
+  "video": "udacity_project_video.mp4",
+  "frames": 30,
+  "device": "mps",
+  "ms_per_depth_frame": 281,
+  "road_plane": {
+    "5-10m": {
+      "n": 2130,
+      "median_signed_pct": 42.11829686471968,
+      "median_abs_pct": 42.11829686471968
+    },
+    "10-20m": {
+      "n": 2160,
+      "median_signed_pct": 35.01505870469339,
+      "median_abs_pct": 35.01505870469339
+    },
+    "20-40m": {
+      "n": 1080,
+      "median_signed_pct": 19.431183755642426,
+      "median_abs_pct": 19.431183755642426
+    },
+    "40-80m": {
+      "n": 540,
+      "median_signed_pct": 0.12127881240993447,
+      "median_abs_pct": 5.668833162198255
+    }
+  },
+  "vehicles": {
+    "5-10m": null,
+    "10-20m": {
+      "n": 7,
+      "median_signed_pct": 34.84917795386585,
+      "median_abs_pct": 34.84917795386585
+    },
+    "20-40m": {
+      "n": 2,
+      "median_signed_pct": -7.324071780518063,
+      "median_abs_pct": 7.324071780518063
+    },
+    "40-80m": {
+      "n": 7,
+      "median_signed_pct": -8.370916219933713,
+      "median_abs_pct": 8.370916219933713
+    }
+  }
+}

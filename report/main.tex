@@ -43,7 +43,7 @@ auto-rickshaws (verified zero-shot with CLIP), multi-rider two-wheelers and unma
 An offline benchmark against synthetic ground truth shows that the fused distance estimate is \textbf{18\,\%}
 more accurate than the better single cue, that Kalman outlier gating halves the velocity error
 (1.10\,$\to$\,0.57\,m/s) and cuts TTC error by 64\,\%, and that a 20~px horizon error inflates distance error
-more than fourfold, which motivates the lane-based self-calibration. The system and its 35 automated tests are open source.
+more than fourfold, which motivates the lane-based self-calibration. The system and its 37 automated tests are open source.
 \end{abstract}
 
 \section{Introduction}
@@ -165,7 +165,7 @@ a two-wheeler squeeze alert; and a \emph{Road Chaos Index} (0--100) combining de
 \section{Implementation}
 The backend is Python (FastAPI, Ultralytics, OpenCV, NumPy); the frontend is Three.js with custom GLSL. The pipeline is organised in modules whose only coupling is the scene protocol, and every tunable constant lives in \texttt{config.py}. Time stamps come from the video container
 rather than the nominal frame rate (one clip claims 600\,fps but is 30\,fps), and in real-time mode up to three frames are skipped to keep playback at true speed. \textbf{Enhancements in this release:} braking-demand risk term; Mahalanobis gating in the Kalman filter; weather-scaled deceleration limits;
-Python~3.9 compatibility; stereo depth with SGBM and inverse-variance fusion; \texttt{/api/health} and \texttt{/api/config} endpoints; a modern FastAPI lifespan start-up; a cross-platform \texttt{start.sh}; a \texttt{Makefile}; 28 unit tests; an offline benchmark; and a GitHub Actions workflow.
+Python~3.9 compatibility; optional neural depth cue; stereo depth with SGBM and inverse-variance fusion; \texttt{/api/health} and \texttt{/api/config} endpoints; a modern FastAPI lifespan start-up; a cross-platform \texttt{start.sh}; a \texttt{Makefile}; 28 unit tests; an offline benchmark; and a GitHub Actions workflow.
 
 \section{Evaluation}\label{sec:eval}
 All experiments use \texttt{backend/evaluate.py}: a virtual pinhole camera (70$^\circ$ HFOV, 1.35\,m height, $1280{\times}720$) projects objects at known positions, adds Gaussian pixel noise ($\sigma=2$\,px) to the box edges, and the \emph{unmodified production code}
@@ -259,8 +259,26 @@ Range (m) & Mono & Stereo & Fused & & Mono & Stereo & Fused\\\midrule
 \end{table}
 An end-to-end check through the full pipeline with a stand-in detector placed a car at 22\,m as 22.3\,m, with about 6\,ms per frame for stereo matching.
 
+\subsection{Learned monocular depth (optional)}\label{sec:neural}
+Tesla's depth is learned from fleet video. The closest free equivalent is a pretrained metric-depth transformer, Depth Anything~V2 (outdoor metric, small, 25\,M parameters). We run it in a background thread and treat the median depth in the lower-central part of each box as one more cue,
+fused by the same inverse-variance rule with an assumed 12\,\% relative error. It is \emph{off by default} (\texttt{DEPTH=1} enables it) for two measured reasons. \textbf{(i) Cost:} on a laptop the detector slowed from 25--78\,ms to 150--570\,ms per frame while it ran.
+\textbf{(ii) Scale sensitivity:} the metric scale is only valid at the 518\,px training resolution; the same road pixel was read as 25.8, 21.1 and 15.1\,m at input heights of 224, 308 and 518\,px, so smaller inputs for speed are not an option.
+
+Without ground truth we can only measure agreement with the flat-road geometry of the Udacity highway clip (Table~\ref{tab:neural}; 30 frames, preset camera). Beyond 40\,m the two agree within a few percent, but the neural depth reads 20--42\,\% farther than the geometry below 40\,m. Because the camera height and field of view are presets,
+\emph{this cannot tell which source is wrong}; it is a consistency check, not an accuracy result. We therefore make no accuracy claim for the neural cue and provide \texttt{evaluate\_neural\_depth.py} to measure it against KITTI lidar ground truth.
+\begin{table}[ht]\centering
+\caption{Median signed difference (\%) of neural depth relative to the flat-road geometry, and sample count $n$.}\label{tab:neural}
+\begin{tabular}{rrrrr}\toprule
+Range & Road pixels & $n$ & Vehicles & $n$\\\midrule
+5-10m & +42 & 2130 & -- & 0\\
+10-20m & +35 & 2160 & +35 & 7\\
+20-40m & +19 & 1080 & -7 & 2\\
+40-80m & +0 & 540 & -8 & 7\\
+\bottomrule\end{tabular}
+\end{table}
+
 \subsection{Software quality}
-35 pytest cases cover stereo depth and fusion, geometry round-trips, Kalman convergence and gating, monotonicity and boundedness of the risk score, cut-in prediction, animal and vulnerable-user handling, queue suppression, weather scaling, both simulators and the HTTP endpoints. They run on Python~3.9 and 3.11 in CI for every push.
+37 pytest cases cover stereo and neural depth, fusion, geometry round-trips, Kalman convergence and gating, monotonicity and boundedness of the risk score, cut-in prediction, animal and vulnerable-user handling, queue suppression, weather scaling, both simulators and the HTTP endpoints. They run on Python~3.9 and 3.11 in CI for every push.
 
 \section{Limitations}
 \begin{itemize}
@@ -269,6 +287,7 @@ An end-to-end check through the full pipeline with a stand-in detector placed a 
   \item Constant-velocity prediction does not model braking or turning intent.
   \item Auto-rickshaws need at least a weak YOLO box (confidence $\ge0.10$); unboxed autos are missed. Rider fusion can over-merge in dense scooter swarms.
   \item Potholes and speed breakers need a trained model; classical lane detection needs painted lanes.
+  \item The neural depth cue is unvalidated against ground truth and costly on a laptop, hence optional.
   \item The stereo benchmark is synthetic and KITTI numbers were not measured in this work (the KITTI evaluator is provided but needs the registered data set); SGBM is weak on textureless road and needs well-rectified input.
   \item The benchmark is synthetic; it validates the mathematics but not end-to-end accuracy on real footage, for which no metric ground truth was available.
 \end{itemize}

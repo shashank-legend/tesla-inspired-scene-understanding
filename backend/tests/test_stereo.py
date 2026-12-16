@@ -59,3 +59,25 @@ def test_fusion_without_stereo_is_unchanged():
     geom = MonoGeometry(CAM, W, H)
     box = project_box(geom, "car", 1.0, 20.0, 0.0)
     assert geom.locate("car", box) == geom.locate("car", box, None)
+
+
+def test_neural_depth_box_median_and_fusion():
+    from app.perception.depth import box_depth_from_map
+    depth = np.full((200, 200), 30.0, np.float32)
+    depth[:, :20] = 3.0                                   # background clutter must not matter
+    d = box_depth_from_map(depth, (60, 40, 140, 160))
+    assert d.z == pytest.approx(30.0) and d.sigma == pytest.approx(0.12 * 30.0)
+    assert box_depth_from_map(np.zeros((50, 50), np.float32), (10, 10, 40, 40)) is None
+    geom = MonoGeometry(CAM, W, H)
+    box = project_box(geom, "car", 0.0, 30.0, 0.0)
+    x1, y1, x2, y2 = box
+    _, z_bad, _ = geom.locate("car", (x1, y1, x2, y2 + 25))
+    _, z_fused, _ = geom.locate("car", (x1, y1, x2, y2 + 25), learned=StereoDepth(30.0, 1.0, 1.0))
+    assert abs(z_fused - 30) < abs(z_bad - 30)
+
+
+def test_depth_estimator_disabled_is_inert():
+    from app.perception.depth import DepthEstimator
+    e = DepthEstimator(enabled=False)
+    e.submit(np.zeros((10, 10, 3), np.uint8), 0.0)
+    assert e.latest(0.0) is None and not e.enabled

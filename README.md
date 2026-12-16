@@ -76,7 +76,7 @@ You see a live bird's-eye view where the real painted lanes line up with the det
 ## Testing and benchmark
 
 ```bash
-make test     # 35 unit tests: geometry, Kalman, risk model, simulator, server (no GPU/video)
+make test     # 37 unit tests: geometry, Kalman, risk model, simulator, server (no GPU/video)
 make bench    # offline accuracy benchmark -> docs/benchmark.json
 ```
 
@@ -115,6 +115,13 @@ Synthetic result (car, 40 m / 60 m range, mean abs. error): baseline 0.54 m mono
 **2.1 % / 1.8 %**; baseline 0.12 m (ZED-like) stereo is *worse* than monocular at that range (18.6 % / 8.7 %) at every range tested,
 showing why baseline matters. Other stereo sources: ZED 2 / OAK-D (side-by-side recording).
 
+## Learned depth and datasets (optional)
+
+`DEPTH=1 ./start.sh` adds a neural metric-depth cue (Depth Anything V2, free weights, needs `pip install transformers pillow` and a GPU:
+Apple MPS or CUDA). It is **off by default**: it slowed the detector 3-7x on a MacBook and is not yet validated against ground truth.
+See `docs/DATASETS_AND_TRAINING.md` for what is measured, the free datasets (BDD100K, IDD, KITTI, DrivingStereo, CULane...) and
+how to fine-tune YOLO on Indian roads. `backend/compare_depth.py` and `backend/evaluate_neural_depth.py` check the neural depth.
+
 ## Project structure
 
 ```
@@ -122,6 +129,7 @@ backend/app/
   config.py               all tunable numbers (camera, thresholds)
   perception/detector.py  [Perception] YOLO11n + ByteTrack
   perception/geometry.py  [Perception] pixels -> metres (monocular distance, optional stereo fusion)
+  perception/depth.py     [Perception] optional neural metric depth (Depth Anything V2)
   perception/stereo.py    [Perception] binocular disparity -> depth (SGBM), side-by-side input
   perception/kalman.py    [Perception] smoothing + velocity estimation
   perception/lanes.py     [Perception] lanes, vanishing-point self-calibration, departure

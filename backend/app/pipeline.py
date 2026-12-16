@@ -19,6 +19,7 @@ import cv2
 import numpy as np
 
 from .config import CONFIG, WEATHER_FACTORS
+from .perception.depth import DepthEstimator, box_depth_from_map
 from .perception.egomotion import EgoMotion
 from .perception.geometry import MonoGeometry
 from .perception.kalman import KalmanTrack
@@ -32,6 +33,7 @@ from .reasoning.risk import assess, scaled
 LEVEL_COLORS = {"safe": (120, 200, 120), "caution": (0, 190, 255), "danger": (60, 60, 255)}  # BGR
 
 _CLASSIFIER = None
+_DEPTH = None
 _CLASSIFIER_LOCK = threading.Lock()
 
 
@@ -44,6 +46,15 @@ def get_classifier():
             from .perception.classifier import RoadUserClassifier
             _CLASSIFIER = RoadUserClassifier(Path(CONFIG.detector.clip_weights), enabled=CONFIG.detector.clip)
     return _CLASSIFIER
+
+
+def get_depth():
+    """One shared depth model per server (loading takes seconds)."""
+    global _DEPTH
+    with _CLASSIFIER_LOCK:
+        if _DEPTH is None:
+            _DEPTH = DepthEstimator(CONFIG.depth.enabled, CONFIG.depth.input_h, allow_cpu=CONFIG.depth.force_cpu)
+        return _DEPTH
 
 
 def absolute_motion(o: dict, ego: dict) -> tuple[float, float]:
@@ -136,6 +147,7 @@ class VideoSource:
         if self.cam.stereo_baseline_m > 0:
             self.stereo = StereoMatcher(self.geom.f, self.cam.stereo_baseline_m, self.cam.stereo_scale)
         self.disp = None
+        self.depth = get_depth()
         self.preset_horizon = self.geom.horizon_y
         self.lanes = LaneDetector(w, h, self.cam.bottom_crop)
         self.india = IndiaPerception(w, h, get_classifier(), CONFIG.detector.confirm_conf)
@@ -247,6 +259,10 @@ class VideoSource:
         if self.stereo is not None:
             timing["stereo"] = (time.perf_counter() - t) * 1000
 
+        # --- learned metric depth (async: newest fresh map, new frame queued for the worker)
+        dmap = self.depth.latest(t_video) if self.depth.enabled else None
+        self.depth.submit(frame, t_video)
+
         # --- 3D localisation + Kalman + heading + risk
         t = time.perf_counter()
         risk_cfg = scaled(CONFIG.risk, WEATHER_FACTORS.get(self.weather, 1.0))
@@ -256,7 +272,8 @@ class VideoSource:
             if y2 > self.geom.h * self.cam.bottom_crop + 5 and (y2 - y1) < 0.1 * self.geom.h:
                 continue   # tiny box on the bonnet / overlay text = false positive
             sd = self.stereo.box_depth(self.disp, d.bbox) if self.disp is not None else None
-            x, z, conf = self.geom.locate(d.cls_name, d.bbox, sd)
+            ld = box_depth_from_map(dmap, d.bbox) if dmap is not None else None
+            x, z, conf = self.geom.locate(d.cls_name, d.bbox, sd, ld)
             trk = self.tracks.get(d.track_id)
             if trk is None:
                 trk = self.tracks[d.track_id] = KalmanTrack(x, z, t_video)
@@ -304,7 +321,9 @@ class VideoSource:
                        "bottom_y": round(self.geom.h * self.cam.bottom_crop, 1),
                        "calibrated": self.calibrated},
             "perception": {"clip": bool(clf and clf.ok), "clip_ms": round(clf.ms, 1) if clf and clf.ok else None,
-                           "fixes": dict(self.india.stats)},
+                           "fixes": dict(self.india.stats),
+                           "depth": {"on": self.depth.enabled and dmap is not None, "ms": round(self.depth.ms),
+                                     "device": self.depth.device, "stereo": self.stereo is not None}},
             "lanes": lanes, "india": india,
             "objects": objects, "summary": _summarise(objects, lanes, extra),
             "frame": jpeg,
