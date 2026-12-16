@@ -11,3 +11,4 @@ backend/weights/
 *.log
 *.out
 *.synctex.gz
+.venv-unix/
