@@ -44,6 +44,16 @@ export class Hud {
     }
 
     this._drawSpeedo(s.ego);
+    $('edge').className = `edge ${lvl}`;
+    const gear = s.ego && s.ego.moving ? 'D' : 'P';
+    document.querySelectorAll('#gears span').forEach((g) => g.classList.toggle('on', g.dataset.g === gear));
+    const yaw = s.ego ? s.ego.yaw_rate : 0;
+    $('turnL').classList.toggle('on', yaw < -0.06);
+    $('turnR').classList.toggle('on', yaw > 0.06);
+    const real = !!(s.lanes && s.lanes.left && s.lanes.right);
+    const virt = !real && !!(s.india && s.india.virtual_lane);
+    $('autosteer').className = `autosteer ${s.lanes?.departure ? 'warn' : real ? 'on' : virt ? 'virt' : 'off'}`;
+    $('autosteerText').textContent = s.lanes?.departure ? 'Drifting' : real ? 'Lane locked' : virt ? 'Virtual lane' : 'No lane';
     const dep = s.lanes?.departure;
     $('ldw').hidden = !dep;
     if (dep) $('ldw').textContent = dep === 'left' ? '◀ LANE DEPARTURE' : 'LANE DEPARTURE ▶';

@@ -134,4 +134,13 @@ async def ws_scene(ws: WebSocket):
             state["source"].close()
 
 
-app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
+class NoCacheStatic(StaticFiles):
+    """Dashboard files change while developing: make the browser revalidate instead of using stale copies."""
+
+    def file_response(self, *args, **kwargs):
+        resp = super().file_response(*args, **kwargs)
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
+
+
+app.mount("/", NoCacheStatic(directory=FRONTEND_DIR, html=True), name="frontend")

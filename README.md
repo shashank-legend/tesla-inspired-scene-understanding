@@ -66,6 +66,8 @@ included in `videos/` (credits in `videos/README.md`); choose one from the dropd
 
 The first run downloads `yolo11n.pt` (~6 MB) automatically.
 
+Dashboard cluster: gear (P/D), turn indicators from measured yaw, an Autosteer-style lane status (blue = real lanes locked, purple = virtual lane, amber = drifting), an edge glow that turns amber/red with the threat level, and a coloured aura under our car.
+
 Controls: `Space` play/pause · `1` chase view · `2` top view · `3` orbit (drag to rotate) ·
 `P` road projection · `R` risk field · `L` labels · weather dropdown (day/night/rain/fog) · click a car or an alert to
 inspect it · `Esc` deselect.

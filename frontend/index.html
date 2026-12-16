@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Vision Dashboard</title>
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=3" />
   <script type="importmap">
     {
       "imports": {
@@ -41,9 +41,20 @@
 
   <main>
     <section id="viewport">
+      <div id="edge" class="edge safe"></div>
       <div id="speedo" class="speedo" title="Ego speed measured from the video (visual odometry)">
         <div class="speed-row"><span id="speedVal">0</span><span class="unit">km/h</span></div>
+        <div id="gears" class="gears"><span data-g="P">P</span><span data-g="R">R</span><span data-g="N">N</span><span data-g="D">D</span></div>
         <div id="egoState" class="ego-state">STOPPED</div>
+      </div>
+      <div id="cluster" class="cluster">
+        <span id="turnL" class="turn" aria-label="Turning left">&#9664;</span>
+        <div id="autosteer" class="autosteer off" title="Lane lines found: driving assistance can follow the lane">
+          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.2"/><path d="M3.2 11h6.6M14.2 11h6.6M12 14.2V21"/></svg>
+          <span id="autosteerText">No lane</span>
+        </div>
+        <span id="turnR" class="turn" aria-label="Turning right">&#9654;</span>
       </div>
       <div id="threat" class="threat safe"><span id="threatText">ALL CLEAR</span></div>
       <div id="ldw" class="ldw" hidden></div>

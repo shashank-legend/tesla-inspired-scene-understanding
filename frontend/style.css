@@ -113,3 +113,40 @@ main { display: grid; grid-template-columns: 1fr 380px; height: calc(100% - 52px
   main { grid-template-columns: 1fr; grid-template-rows: 55% 45%; }
   .brand small, .toggle { display: none; }
 }
+
+
+/* ===== Tesla-style polish: glass surfaces, instrument cluster, edge glow ===== */
+:root { --glass: rgba(19, 22, 27, .72); --glass-line: rgba(255, 255, 255, .07); }
+body { font-family: "SF Pro Display", "Segoe UI", Inter, system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; }
+.topbar { background: linear-gradient(180deg, rgba(19,22,27,.96), rgba(19,22,27,.78)); backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--glass-line); }
+button, select { background: rgba(255,255,255,.05); border-color: var(--glass-line); transition: background .15s, border-color .15s; }
+button:hover, select:hover { background: rgba(255,255,255,.09); }
+.seg button.on { background: #2a66e8; border-color: #2a66e8; box-shadow: 0 0 14px rgba(62,123,255,.45); }
+#side { background: linear-gradient(180deg, #11141a, #0d0f13); border-left: 1px solid var(--glass-line); }
+.card { background: var(--glass); border: 1px solid var(--glass-line); border-radius: 16px; backdrop-filter: blur(10px); }
+.card-h { letter-spacing: 1.4px; font-size: 11px; }
+
+.edge { position: absolute; inset: 0; pointer-events: none; z-index: 1; transition: box-shadow .35s;
+  box-shadow: inset 0 0 0 0 transparent; }
+.edge.caution { box-shadow: inset 0 0 90px 6px rgba(255, 176, 32, .22); }
+.edge.danger { box-shadow: inset 0 0 130px 14px rgba(255, 60, 60, .42); animation: edgepulse .6s infinite alternate; }
+@keyframes edgepulse { to { box-shadow: inset 0 0 160px 22px rgba(255, 60, 60, .22); } }
+
+.gears { display: flex; gap: 10px; margin-top: 10px; font-size: 14px; font-weight: 600; letter-spacing: 1px; color: rgba(255,255,255,.28); }
+.gears span.on { color: #fff; text-shadow: 0 0 10px rgba(255,255,255,.6); }
+
+.cluster { position: absolute; bottom: 44px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 18px;
+  z-index: 2; pointer-events: none; padding: 8px 18px; border-radius: 999px; background: var(--glass); border: 1px solid var(--glass-line);
+  backdrop-filter: blur(10px); }
+.turn { font-size: 18px; color: rgba(255,255,255,.18); transition: color .1s; }
+.turn.on { color: #3ddc84; animation: blink .7s steps(1) infinite; }
+@keyframes blink { 50% { opacity: .15; } }
+.autosteer { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; letter-spacing: 1.1px; text-transform: uppercase; }
+.autosteer.off { color: #6c7482; }
+.autosteer.on { color: #4d93ff; filter: drop-shadow(0 0 8px rgba(77,147,255,.7)); }
+.autosteer.virt { color: #b48cff; }
+.autosteer.warn { color: var(--caution); }
+
+#legend { left: auto; right: 16px; }
+.threat { font-size: 13px; box-shadow: 0 4px 24px rgba(0,0,0,.4); }

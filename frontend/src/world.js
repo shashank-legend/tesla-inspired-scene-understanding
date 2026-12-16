@@ -150,6 +150,17 @@ export class World {
     this.scene.add(this.ego);
     this.egoState = { speed: 0, kmh: 0, yaw_rate: 0, moving: false };
     this.egoSpeed = 0;
+    // soft aura under our car (blue = fine, amber / red follow the threat level, like a production cluster)
+    const ac = document.createElement('canvas'); ac.width = ac.height = 128;
+    const ag = ac.getContext('2d'), grad = ag.createRadialGradient(64, 64, 4, 64, 64, 62);
+    grad.addColorStop(0, 'rgba(255,255,255,0.55)'); grad.addColorStop(0.55, 'rgba(255,255,255,0.18)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
+    ag.fillStyle = grad; ag.fillRect(0, 0, 128, 128);
+    this.aura = new THREE.Mesh(new THREE.PlaneGeometry(8.5, 11).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(ac), color: PATH_BLUE, transparent: true, opacity: 0.55,
+        depthWrite: false, blending: THREE.AdditiveBlending }));
+    this.aura.position.set(0, 0.03, -this.ego.userData.length / 2 + 0.5);
+    this.aura.renderOrder = 1;
+    this.scene.add(this.aura);
 
     this.env = new Environment(this);
 
@@ -283,6 +294,8 @@ export class World {
     const lvl = this.level;
     const vl = scene.india?.virtual_lane;
     const tight = vl?.min_gap != null && vl.min_gap < 2.4;
+    this.aura.material.color.setHex(lvl === 'danger' ? LEVEL_COLOR.danger : lvl === 'caution' ? LEVEL_COLOR.caution : PATH_BLUE);
+    this.aura.material.opacity = lvl === 'danger' ? 0.75 : 0.5;
     this.pathMat.color.setHex(lvl === 'danger' ? LEVEL_COLOR.danger : lvl === 'caution' || tight ? LEVEL_COLOR.caution : PATH_BLUE);
   }
 
